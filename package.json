@@ -1,0 +1,33 @@
+{
+  "name": "tiny-projects",
+  "version": "1.0.0",
+  "description": "The smallest, cleanest little website in the world to manage a handful of projects and tasks with dual-view priority sorting and drag-and-drop rank swapping.",
+  "main": "server.js",
+  "bin": {
+    "tiny-projects-mcp": "./server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "mcp": "node server.js",
+    "serve": "node web-server.js",
+    "test": "node test/test-mcp.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dyor/tiny-projects.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "task-management",
+    "priority-tracker",
+    "jetski"
+  ],
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "zod": "^4.4.3"
+  }
+}

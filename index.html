@@ -1039,6 +1039,13 @@
         opacity: 1;
       }
     }
+
+    .project-card.is-focused {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22);
+      transition: outline-color 0.25s ease, box-shadow 0.25s ease;
+    }
   </style>
 </head>
 <body>
@@ -1174,16 +1181,107 @@
     let draggedProjectId = null;
     let projectDragSourceId = null;
 
+    let serverSyncEnabled = false;
+    const API_BASE = window.location.origin && window.location.origin.startsWith('http') 
+      ? window.location.origin 
+      : 'http://localhost:3333';
+
     /* ============================================================
        Initialization & Storage
        ============================================================ */
-    function init() {
+    async function init() {
       loadTheme();
       loadData();
       setupColorPicker();
       checkAutoUnsnooze();
       render();
       setInterval(checkAutoUnsnooze, 30000);
+
+      // Attempt live server sync with data.json
+      await checkServerSync();
+      handleHashFocus();
+      setInterval(checkServerSync, 3000);
+      window.addEventListener('focus', checkServerSync);
+      window.addEventListener('hashchange', handleHashFocus);
+    }
+
+    function normalizeProjectKey(val) {
+      return String(val || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function focusProject(nameOrId) {
+      if (!nameOrId) return false;
+      const raw = String(nameOrId).trim();
+      const norm = normalizeProjectKey(raw);
+      if (!norm) return false;
+
+      const target = state.projects.find(p => p.id === raw)
+        || state.projects.find(p => normalizeProjectKey(p.name) === norm)
+        || state.projects.find(p => normalizeProjectKey(p.name).includes(norm) || norm.includes(normalizeProjectKey(p.name)));
+      if (!target) return false;
+
+      collapseState['proj_card_' + target.id] = false;
+      if (state.view !== 'projects') {
+        switchView('projects');
+      } else {
+        render();
+      }
+
+      requestAnimationFrame(() => {
+        const card = document.querySelector(`.project-card[data-project-id="${target.id}"]`);
+        if (card) {
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          document.querySelectorAll('.project-card.is-focused').forEach(el => el.classList.remove('is-focused'));
+          card.classList.add('is-focused');
+          setTimeout(() => card.classList.remove('is-focused'), 2200);
+        }
+      });
+      return true;
+    }
+    window.focusProject = focusProject;
+
+    function handleHashFocus() {
+      const hash = window.location.hash || '';
+      const prefix = '#project=';
+      if (hash.startsWith(prefix)) {
+        const query = decodeURIComponent(hash.slice(prefix.length));
+        focusProject(query);
+      }
+    }
+
+    async function checkServerSync() {
+      // Don't background-sync if user is typing or dragging
+      if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.isContentEditable)) {
+        return;
+      }
+      if (currentDragType) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/data`, { cache: 'no-store' });
+        if (res.ok) {
+          const remoteData = await res.json();
+          if (Array.isArray(remoteData.projects) && Array.isArray(remoteData.tasks)) {
+            const currentSerialized = JSON.stringify({ projects: state.projects, tasks: state.tasks });
+            const remoteSerialized = JSON.stringify({ projects: remoteData.projects, tasks: remoteData.tasks });
+            serverSyncEnabled = true;
+
+            if (currentSerialized !== remoteSerialized) {
+              state.projects = remoteData.projects;
+              state.tasks = remoteData.tasks;
+              localStorage.setItem(STORAGE_KEY, remoteSerialized);
+              render();
+            } else {
+              updateStats();
+            }
+          }
+        }
+      } catch (e) {
+        // Server not running; remain in local storage mode
+        if (serverSyncEnabled) {
+          serverSyncEnabled = false;
+          updateStats();
+        }
+      }
     }
 
     function loadData() {
@@ -1200,9 +1298,10 @@
             }
           });
         } else {
+          // Do NOT call saveData() when localStorage is empty (e.g. a brand-new WKWebView or browser),
+          // otherwise DEFAULT_DATA would POST to /api/data and clobber data.json before checkServerSync() runs!
           state.projects = JSON.parse(JSON.stringify(DEFAULT_DATA.projects));
           state.tasks = JSON.parse(JSON.stringify(DEFAULT_DATA.tasks));
-          saveData();
         }
       } catch (err) {
         console.error('Failed to load storage:', err);
@@ -1211,12 +1310,24 @@
       }
     }
 
-    function saveData() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    async function saveData() {
+      const payload = {
         projects: state.projects,
         tasks: state.tasks
-      }));
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       updateStats();
+
+      // If server is available, push update to data.json
+      try {
+        fetch(`${API_BASE}/api/data`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(res => {
+          if (res.ok) serverSyncEnabled = true;
+        }).catch(() => {});
+      } catch (err) {}
     }
 
     function loadTheme() {
@@ -1293,6 +1404,9 @@
       parts.push(`${pendingCount} pending`);
       if (snoozedCount > 0) parts.push(`${snoozedCount} snoozed`);
       if (completedCount > 0) parts.push(`${completedCount} completed`);
+      if (serverSyncEnabled) {
+        parts.push(`⚡ Synced with data.json`);
+      }
 
       document.getElementById('statsSummary').textContent = parts.join(' • ');
     }
