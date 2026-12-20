@@ -115,3 +115,9 @@ Then visit [http://localhost:3333](http://localhost:3333) in your browser.
 ```bash
 npm test
 ```
+
+### GitHub Pages
+The published copy lives at **https://dyor.github.io/tiny-projects/** (GitHub Pages,
+served from `main`). Note that when opened without the local server, data is kept in
+`localStorage`, which is scoped to the origin: what you add on the Pages URL is not
+visible to a local copy, and vice versa.

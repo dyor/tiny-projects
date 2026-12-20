@@ -1,6 +1,7 @@
+# Personal task data never belongs in this public repo.
+data.json
+*.json.tmp
 node_modules/
 .DS_Store
 .build/
 .swiftpm/
-data.json
-*.json.tmp
